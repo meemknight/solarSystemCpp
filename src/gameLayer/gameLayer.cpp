@@ -13,6 +13,7 @@
 #include <IconsForkAwesome.h>
 #include <imguiTools.h>
 #include <gl3d.h>
+#include <imgui_internal.h>
 
 #include <Windows.h>
 
@@ -33,19 +34,63 @@ struct Planet
 {
 	gl3d::Entity entity;
 
-	glm::vec3 position = {};
-	glm::vec3 velocity = {};
-	glm::vec3 acceleration = {};
+	double mass = 0;
+
+	glm::dvec3 position = {};
+	glm::dvec3 velocity = {};
+	glm::dvec3 acceleration = {};
+	float size = 1;
 
 };
 
 std::vector<Planet> planets;
 
+#define UNIT 10'000'000.0
+#define G (6.67430e-11)
+
+#define SunKg 1.989e30
+#define MoonKg 7.342e22
+#define MercuryKg 3.301e23
+#define VenusKg   4.867e24
+#define EarthKg   5.972e24
+#define MarsKg    6.417e23
+#define JupiterKg 1.898e27
+#define SaturnKg  5.683e26
+#define UranusKg  8.681e25
+#define NeptuneKg 1.024e26
+
+
+#define EarthMoonDistance   (38.44 * UNIT)
+
+#define SunMercuryDistance  (5790.0  * UNIT)
+#define SunVenusDistance    (10820.0 * UNIT)
+#define SunEarthDistance    (14960.0 * UNIT)
+#define SunMarsDistance     (22790.0 * UNIT)
+#define SunJupiterDistance  (77850.0 * UNIT)
+#define SunSaturnDistance   (143400.0 * UNIT)
+#define SunUranusDistance   (287100.0 * UNIT)
+#define SunNeptuneDistance  (449500.0 * UNIT)
+
+
+
+#define MercuryVelocity 47'360.0
+#define VenusVelocity   35'020.0
+#define EarthVelocity   29'780.0
+#define MarsVelocity    24'070.0
+#define JupiterVelocity 13'070.0
+#define SaturnVelocity   9'690.0
+#define UranusVelocity   6'810.0
+#define NeptuneVelocity  5'430.0
+#define MoonVelocity     1'022.0
+
+
 
 gl3d::Material earthMaterial;
 gl3d::Model earthModel;
 
-void addPlanet(glm::vec3 position, glm::vec3 velocity, glm::vec3 color, float size = 1, bool isEarth = 0)
+void addPlanet(glm::dvec3 position, glm::dvec3 velocity, glm::vec3 color, 
+	double massKG,
+	float size = 1, bool isEarth = 0)
 {
 
 	gl3d::Transform t;
@@ -64,7 +109,7 @@ void addPlanet(glm::vec3 position, glm::vec3 velocity, glm::vec3 color, float si
 		renderer3D.setEntityMeshMaterial(e, 0, m);
 	}
 
-	planets.push_back({e, position, velocity});
+	planets.push_back({e, massKG, position, velocity, {}, size});
 
 }
 
@@ -85,7 +130,7 @@ bool initGame()
 
 	renderer3D.skyBox.color = glm::vec4{0.8,0.8, 0.8,1};
 
-	earthModel = renderer3D.loadModel(RESOURCES_PATH "earth2/earth.glb", gl3d::maxQuality, 0.004);
+	earthModel = renderer3D.loadModel(RESOURCES_PATH "earth2/earth.glb", gl3d::maxQuality, 0.006);
 	earthMaterial = renderer3D.loadMaterial(RESOURCES_PATH "earth2/material.mtl", gl3d::maxQuality)[0];
 
 	auto grid = platform::createGridModel(
@@ -94,22 +139,25 @@ bool initGame()
 		41,
 		{0.35f, 0.35f, 0.38f, 1.f},
 		0.f,
-		-3.f,
+		-4.f,
 		"worldGrid");
 	renderer3D.createEntity(grid.model, {}, true, true, false);
 
-	renderer3D.createDirectionalLight({0,-1,0.1}, glm::vec3(0.9, 0.9, 0.9), 1, false);
+	renderer3D.createDirectionalLight({0,-1,0.1}, glm::vec3(1, 1, 1), 1, false);
 	renderer3D.createDirectionalLight({0.1,1,0.0}, glm::vec3(0.2, 0.2, 0.2), 1, false);
 #pragma endregion
 
 
-	addPlanet({}, {}, {}, 1, true);
+	addPlanet({}, {0, 0, 0}, {}, EarthKg, 1, true);
 
-	addPlanet({10, 0, 0}, {}, {}, 1, true);
+	addPlanet({EarthMoonDistance, 0, 0}, {0, 0, MoonVelocity}, {0.4,0.4,0.4}, MoonKg, 0.4, false);
 
 	return true;
 }
 
+
+float timeScale = 1;
+float unitScale = 1;
 
 void fpsInput(::gl3d::Renderer3D &renderer, float speed, float deltaTime, 
 	glm::vec2 &lastMousePos,
@@ -187,6 +235,7 @@ bool gameLogic(float deltaTime, platform::Input &input)
 	glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
 
 	renderer.updateWindowMetrics(w, h);
+
 #pragma endregion
 
 	//renderer.renderRectangle({100,100, 100, 100}, Colors_Blue);
@@ -199,15 +248,34 @@ bool gameLogic(float deltaTime, platform::Input &input)
 
 
 
-
-	for (auto p : planets)
+	for (auto &p : planets)
 	{
 
-		p.velocity += p.acceleration * deltaTime;
-		p.position += p.velocity * deltaTime;
+		//gravity
+		for (auto &p2 : planets)
+		{
+			if (p.entity.id_ == p2.entity.id_) { continue; }
+
+			glm::dvec3 delta = p2.position - p.position;
+			double dist = glm::length(delta);
+			
+			if (dist != 0)
+			{
+				glm::dvec3 dir = delta / dist;
+
+				// a = G * M / r^2
+				p.acceleration += dir * (G * p2.mass / (dist*dist));
+			}
+
+
+		}
+
+
+		p.velocity += p.acceleration * (double)deltaTime * (double)timeScale;
+		p.position += p.velocity * (double)deltaTime * (double)timeScale;
 		p.acceleration = {};
 
-		renderer3D.setEntityTransform(p.entity, {p.position});
+		renderer3D.setEntityTransform(p.entity, {p.position / (UNIT * unitScale), {}, glm::vec3{p.size}});
 	}
 
 
@@ -218,14 +286,33 @@ bool gameLogic(float deltaTime, platform::Input &input)
 	renderer.flush();
 
 
+	{
 
-	//ImGui::ShowDemoWindow();
-	//ImGui::PushMakeWindowNotTransparent();
-	//ImGui::Begin("Degug");
-	//
-	//ImGui::PopMakeWindowNotTransparent();
-	//ImGui::End();
+		ImGuiViewport *mainVp = ImGui::GetMainViewport();
 
+		ImGuiWindowClass windowClass;
+		windowClass.DockingAllowUnclassed = false;
+		windowClass.DockNodeFlagsOverrideSet = ImGuiDockNodeFlags_NoDocking;
+		windowClass.ViewportFlagsOverrideSet = ImGuiViewportFlags_NoAutoMerge;
+
+		ImGui::SetNextWindowClass(&windowClass);
+
+		// place it to the right of the main window
+		ImGui::SetNextWindowPos(
+			ImVec2(mainVp->Pos.x + mainVp->Size.x + 20, mainVp->Pos.y + 50),
+			ImGuiCond_FirstUseEver
+		);
+
+
+		ImGui::PushMakeWindowNotTransparent();
+		ImGui::Begin("Tweaks");
+
+		ImGui::DragFloat("TimeScale", &timeScale, 100, 1, 4000);
+		ImGui::DragFloat("UnitScale", &unitScale, 1, 1, 100);
+
+		ImGui::PopMakeWindowNotTransparent();
+		ImGui::End();
+	}
 	return true;
 #pragma endregion
 
