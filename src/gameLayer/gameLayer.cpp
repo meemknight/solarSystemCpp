@@ -158,6 +158,7 @@ bool initGame()
 
 float timeScale = 1;
 float unitScale = 1;
+float planetSize = 1;
 
 void fpsInput(::gl3d::Renderer3D &renderer, float speed, float deltaTime, 
 	glm::vec2 &lastMousePos,
@@ -275,7 +276,7 @@ bool gameLogic(float deltaTime, platform::Input &input)
 		p.position += p.velocity * (double)deltaTime * (double)timeScale;
 		p.acceleration = {};
 
-		renderer3D.setEntityTransform(p.entity, {p.position / (UNIT * unitScale), {}, glm::vec3{p.size}});
+		renderer3D.setEntityTransform(p.entity, {p.position / (UNIT * unitScale), {}, glm::vec3{p.size* planetSize}});
 	}
 
 
@@ -309,6 +310,7 @@ bool gameLogic(float deltaTime, platform::Input &input)
 
 		ImGui::DragFloat("TimeScale", &timeScale, 100, 1, 4000);
 		ImGui::DragFloat("UnitScale", &unitScale, 1, 1, 100);
+		ImGui::SliderFloat("PlanetSizeScale", &planetSize, 0.2, 4.0);
 
 		ImGui::PopMakeWindowNotTransparent();
 		ImGui::End();
