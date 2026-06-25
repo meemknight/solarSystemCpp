@@ -40,6 +40,7 @@ struct Planet
 	glm::dvec3 velocity = {};
 	glm::dvec3 acceleration = {};
 	float size = 1;
+	float rotation = 0;
 
 };
 
@@ -70,7 +71,7 @@ std::vector<Planet> planets;
 #define SunSaturnDistance   (143400.0 * UNIT)
 #define SunUranusDistance   (287100.0 * UNIT)
 #define SunNeptuneDistance  (449500.0 * UNIT)
-
+#define SunPlutoDistance    (590640.0 * UNIT)
 
 
 #define MercuryVelocity 47'360.0
@@ -87,29 +88,62 @@ std::vector<Planet> planets;
 
 gl3d::Material earthMaterial;
 gl3d::Model earthModel;
+gl3d::Model blackWholeModel;
 
 void addPlanet(glm::dvec3 position, glm::dvec3 velocity, glm::vec3 color, 
 	double massKG,
-	float size = 1, bool isEarth = 0)
+	float size = 1, bool isEarth = 0, float emmision = 0.1, bool isBlackWhole = 0)
 {
 
 	gl3d::Transform t;
 	t.position = position;
 	t.scale = glm::vec3(size);
 
-	auto e = renderer3D.createEntity(earthModel, t, false);
+	gl3d::Entity e;
+	float rotation = 0;
 
-	if (isEarth)
+	if (isBlackWhole)
 	{
-		renderer3D.setEntityMeshMaterial(e, 0, earthMaterial);
+		e = renderer3D.createEntity(blackWholeModel, t, false, true, false);
+		rotation = - glm::radians(90.f);
+
+		int meshesCount = renderer3D.getEntityMeshesCount(e);
+
+		for (int i = 0; i < meshesCount; i++)
+		{
+
+			auto mat = renderer3D.getEntityMeshMaterialValues(e, i);
+
+			if (glm::length(mat.kd) > 0.7)
+			{
+				mat.kd = {0,0,0,0.2};
+				renderer3D.setEntityMeshMaterialValues(e, i, mat);
+			}
+
+			int a = 0;
+
+		}
+
+	
 	}
 	else
 	{
-		auto m = renderer3D.createMaterial(0, {color, 1});
-		renderer3D.setEntityMeshMaterial(e, 0, m);
+		e = renderer3D.createEntity(earthModel, t, false, true, false);
+
+		if (isEarth)
+		{
+			renderer3D.setEntityMeshMaterial(e, 0, earthMaterial);
+		}
+		else
+		{
+			auto m = renderer3D.createMaterial(0, {color, 1}, {0.5}, 0.1, 1, emmision);
+			renderer3D.setEntityMeshMaterial(e, 0, m);
+		}
 	}
 
-	planets.push_back({e, massKG, position, velocity, {}, size});
+
+
+	planets.push_back({e, massKG, position, velocity, {}, size, rotation});
 
 }
 
@@ -126,12 +160,20 @@ bool initGame()
 	renderer3D.init(1, 1, RESOURCES_PATH "BRDFintegrationMap.png");
 
 	renderer3D.skyBox =
-		renderer3D.loadSkyBox(RESOURCES_PATH "space.png");
+		//renderer3D.loadSkyBox(RESOURCES_PATH "space.png");
+		renderer3D.loadHDRSkyBox(RESOURCES_PATH "space.hdr");
 
 	renderer3D.skyBox.color = glm::vec4{0.8,0.8, 0.8,1};
 
 	earthModel = renderer3D.loadModel(RESOURCES_PATH "earth2/earth.glb", gl3d::maxQuality, 0.006);
 	earthMaterial = renderer3D.loadMaterial(RESOURCES_PATH "earth2/material.mtl", gl3d::maxQuality)[0];
+	blackWholeModel = renderer3D.loadModel(RESOURCES_PATH "black_hole.glb", gl3d::maxQuality, 0.01);
+
+	{
+		auto values = renderer3D.getMaterialValues(earthMaterial);
+		values.emmisive = 0.1;
+		renderer3D.setMaterialValues(earthMaterial, values);
+	}
 
 	auto grid = platform::createGridModel(
 		renderer3D,
@@ -148,9 +190,27 @@ bool initGame()
 #pragma endregion
 
 
-	addPlanet({}, {0, 0, 0}, {}, EarthKg, 1, true);
+	//addPlanet({}, {0, 0, 0}, {}, EarthKg, 1, true); //earth
+	//addPlanet({EarthMoonDistance, 0, 0}, {0, 0, MoonVelocity}, {0.4,0.4,0.4}, MoonKg, 0.4, false); //moon
 
-	addPlanet({EarthMoonDistance, 0, 0}, {0, 0, MoonVelocity}, {0.4,0.4,0.4}, MoonKg, 0.4, false);
+	addPlanet({0, 0, 0}, {}, {1.0f, 0.85f, 0.25f}, SunKg, 10.0f, false, 0.3);
+	addPlanet({SunMercuryDistance, 0, 0}, {0, 0, MercuryVelocity}, {0.55f, 0.50f, 0.45f}, MercuryKg, 0.38f);
+	addPlanet({SunVenusDistance,   0, 0}, {0, 0, VenusVelocity}, {0.95f, 0.75f, 0.35f}, VenusKg, 0.95f);
+	addPlanet({SunEarthDistance,   0, 0}, {0, 0, EarthVelocity}, {0.20f, 0.45f, 1.00f}, EarthKg, 1.0f, true);
+	addPlanet({SunMarsDistance,    0, 0}, {0, 0, MarsVelocity}, {0.90f, 0.30f, 0.15f}, MarsKg, 0.53f);
+	addPlanet({SunJupiterDistance, 0, 0}, {0, 0, JupiterVelocity}, {0.85f, 0.65f, 0.45f}, JupiterKg, 11.2f);
+	addPlanet({SunSaturnDistance,  0, 0}, {0, 0, SaturnVelocity}, {0.90f, 0.78f, 0.55f}, SaturnKg, 9.45f);
+	addPlanet({SunUranusDistance,  0, 0}, {0, 0, UranusVelocity}, {0.45f, 0.85f, 0.90f}, UranusKg, 4.0f);
+	addPlanet({SunNeptuneDistance, 0, 0}, {0, 0, NeptuneVelocity}, {0.20f, 0.30f, 0.95f}, NeptuneKg, 3.88f);
+
+	//addPlanet(
+	//	{SunEarthDistance + EarthMoonDistance, 0, 0},
+	//	{0, 0, EarthVelocity + MoonVelocity},
+	//	{0.65f, 0.65f, 0.65f},
+	//	MoonKg,
+	//	0.27f
+	//);
+
 
 	return true;
 }
@@ -159,6 +219,7 @@ bool initGame()
 float timeScale = 1;
 float unitScale = 1;
 float planetSize = 1;
+float planetSizeNormalize = 0;
 
 void fpsInput(::gl3d::Renderer3D &renderer, float speed, float deltaTime, 
 	glm::vec2 &lastMousePos,
@@ -272,11 +333,15 @@ bool gameLogic(float deltaTime, platform::Input &input)
 		}
 
 
-		p.velocity += p.acceleration * (double)deltaTime * (double)timeScale;
+		p.velocity += p.acceleration * (double)deltaTime * (double)timeScale * 0.5;
 		p.position += p.velocity * (double)deltaTime * (double)timeScale;
+		p.velocity += p.acceleration * (double)deltaTime * (double)timeScale * 0.5;
 		p.acceleration = {};
 
-		renderer3D.setEntityTransform(p.entity, {p.position / (UNIT * unitScale), {}, glm::vec3{p.size* planetSize}});
+		float size = p.size * (1-planetSizeNormalize) + (1 * planetSizeNormalize);
+
+
+		renderer3D.setEntityTransform(p.entity, {p.position / (UNIT * unitScale), {p.rotation,0,0}, glm::vec3{size * planetSize}});
 	}
 
 
@@ -308,9 +373,26 @@ bool gameLogic(float deltaTime, platform::Input &input)
 		ImGui::PushMakeWindowNotTransparent();
 		ImGui::Begin("Tweaks");
 
-		ImGui::DragFloat("TimeScale", &timeScale, 100, 1, 4000);
-		ImGui::DragFloat("UnitScale", &unitScale, 1, 1, 100);
-		ImGui::SliderFloat("PlanetSizeScale", &planetSize, 0.2, 4.0);
+		ImGui::DragFloat("TimeScale", &timeScale, 5000, 1, 10000000);
+		ImGui::DragFloat("UnitScale", &unitScale, 1, 0.1, 4000);
+		ImGui::SliderFloat("PlanetSizeScale", &planetSize, 0.01, 2.0);
+		ImGui::SliderFloat("PlanetSizeNormalize", &planetSizeNormalize, 0, 1);
+
+		if (ImGui::Button("Black whole"))
+		{
+			static bool did = 0;
+			if (!did)
+			{
+				renderer3D.deleteEntity(planets[0].entity);
+				planets.erase(planets.begin());
+
+				addPlanet({0, 0, 0}, {}, {1.0f, 0.85f, 0.25f}, SunKg
+					* 4.3 * 1'000'000
+					, 10.0f, false, 0, true);
+
+				did = true;
+			}
+		}
 
 		ImGui::PopMakeWindowNotTransparent();
 		ImGui::End();
