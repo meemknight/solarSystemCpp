@@ -15,7 +15,6 @@
 #include <gl3d.h>
 #include <imgui_internal.h>
 
-#include <Windows.h>
 
 gl2d::Renderer2D renderer;
 gl3d::Renderer3D renderer3D;
